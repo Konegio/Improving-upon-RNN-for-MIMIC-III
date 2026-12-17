@@ -27,9 +27,8 @@ from pyhealth.trainer import Trainer
 from pyhealth.utils import set_seed
 
 from behrt import BEHRT
-from gct import GCT
 
-MODELS = {"rnn": RNN, "retain": RETAIN, "transformer": Transformer, "behrt": BEHRT, "gct": GCT}
+MODELS = {"rnn": RNN, "retain": RETAIN, "transformer": Transformer, "behrt": BEHRT}
 SPLIT_SEED = 42  # the data split is the same for every run; --seed only changes model init and training
 
 # SHA-256 of the official course files (synthetic_mimic3_eecs568.zip on Canvas)
@@ -111,8 +110,6 @@ def main():
     ap.add_argument("--dev", action="store_true", help="load only a small subset of patients for debugging")
     ap.add_argument("--output", default="./output")
     ap.add_argument("--tag", default="", help="suffix for the experiment/result names, e.g. for sweeps")
-    ap.add_argument("--gct_reg_weight", type=float, default=0.1, help="GCT: weight of the attention KL term")
-    ap.add_argument("--gct_visit_all", action="store_true", help="GCT: let the visit node attend to every code")
     ap.add_argument("--lr", type=float, default=1e-3, help="Adam learning rate (1e-3 is PyHealth's default)")
     ap.add_argument("--behrt_layers", type=int, default=2, help="BEHRT: number of transformer layers (0 = no-attention ablation: mean of code embeddings)")
     ap.add_argument("--behrt_dropout", type=float, default=0.2, help="BEHRT: dropout rate")
@@ -152,11 +149,8 @@ def main():
 
     # STEP 3: define model
     set_seed(args.seed)
-    # GCT counts its co-occurrence prior on the training split only (no val/test leakage)
     extra = {}
-    if args.model == "gct":
-        extra = {"train_dataset": train_ds, "reg_weight": args.gct_reg_weight, "visit_sees_all": args.gct_visit_all}
-    elif args.model == "behrt":
+    if args.model == "behrt":
         extra = {"num_layers": args.behrt_layers, "dropout": args.behrt_dropout}
     model = MODELS[args.model](
         dataset=sample_dataset,
@@ -183,9 +177,7 @@ def main():
     if args.tag:
         result["tag"] = args.tag
     result["config"] = {"lr": args.lr}
-    if args.model == "gct":
-        result["config"].update(reg_weight=args.gct_reg_weight, visit_sees_all=args.gct_visit_all)
-    elif args.model == "behrt":
+    if args.model == "behrt":
         result["config"].update(num_layers=args.behrt_layers, dropout=args.behrt_dropout)
     print(json.dumps(result, indent=1))
     with open(f"{args.output}/result_{args.task}_{name}_seed{args.seed}.json", "w") as f:
